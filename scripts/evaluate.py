@@ -6,7 +6,8 @@ category names), plus the model name, training set name and test set name.
 Reports accuracy, macro-F1 and per-category F1. Accuracy and macro-F1 get 95%
 percentile bootstrap confidence intervals (1,000 resamples of the test rows,
 seed 42). Then:
-  - appends one row per run to results/scores.csv
+  - adds one row per run to results/scores.csv, replacing any earlier row for the
+    same model, training set and test set, so the file holds only the latest scores
   - saves a confusion matrix to results/figures/confusion_<model>__<train>__<test>.png
     (a rerun with the same three names overwrites the figure)
 
@@ -18,9 +19,13 @@ Command line:
     python scripts/evaluate.py preds.csv --model banglabert --train train --test test_2018
 
 From Python (run from scripts/, or with scripts/ on sys.path):
-    from evaluate import evaluate
+    from evaluate import evaluate, paired_bootstrap
     result = evaluate("preds.csv", model="banglabert", train_set="train", test_set="test_2018")
     result = evaluate(df, ...)   # a DataFrame with columns headline, true, pred also works
+
+paired_bootstrap(preds_a, preds_b) compares two models on the same test rows: each
+resample draws one set of row indices and scores both models on it, and the 95% CI
+is for the macro-F1 difference a - b.
 """
 import argparse
 import re
@@ -193,12 +198,14 @@ def evaluate(predictions, model: str, train_set: str, test_set: str, *,
     row = {key: (round(float(v), 4) if isinstance(v, (float, np.floating)) else v) for key, v in row.items()}
 
     # Read, concatenate and rewrite, so a run with a new category gets its own
-    # column instead of shifting the existing ones.
+    # column instead of shifting the existing ones. Only the latest row per
+    # model, training set and test set is kept.
     scores_path = Path(scores_path)
     scores_path.parent.mkdir(parents=True, exist_ok=True)
     new = pd.DataFrame([row])
     if scores_path.exists():
         new = pd.concat([pd.read_csv(scores_path, encoding="utf-8-sig"), new], ignore_index=True)
+        new = new.drop_duplicates(["model", "train_set", "test_set"], keep="last")
     new.to_csv(scores_path, index=False, encoding="utf-8-sig")
 
     if verbose:
@@ -214,6 +221,43 @@ def evaluate(predictions, model: str, train_set: str, test_set: str, *,
         print(f"Saved {fig_path}")
 
     return {**row, "labels": labels, "confusion_matrix": cm, "figure": str(fig_path)}
+
+
+def paired_bootstrap(preds_a, preds_b, *, n_boot: int = N_BOOT, seed: int = SEED) -> dict:
+    """Paired bootstrap of the macro-F1 difference between two models (a - b).
+
+    preds_a, preds_b: paths or DataFrames with columns headline, true, pred,
+    listing the same test rows in the same order. Each resample uses one set of
+    row indices for both models. Returns both macro-F1 scores, the difference,
+    its 95% percentile CI, and the share of resamples where a did not beat b.
+    """
+    a, _ = _load(preds_a)
+    b, _ = _load(preds_b)
+    if (len(a) != len(b) or not (a["headline"].to_numpy() == b["headline"].to_numpy()).all()
+            or not (a["true"].to_numpy() == b["true"].to_numpy()).all()):
+        raise ValueError("the two prediction sets must list the same test rows in the same order")
+
+    # One label index for both; a category absent from a model's true and pred
+    # gives NaN and is left out of that model's macro-F1, as in evaluate().
+    labels = sorted(set(a["true"]) | set(a["pred"]) | set(b["pred"]))
+    index = {lab: i for i, lab in enumerate(labels)}
+    t = a["true"].map(index).to_numpy()
+    pa = a["pred"].map(index).to_numpy()
+    pb = b["pred"].map(index).to_numpy()
+    k, n = len(labels), len(a)
+
+    f1_a = _scores(_confusion(t, pa, k))[1]
+    f1_b = _scores(_confusion(t, pb, k))[1]
+    rng = np.random.default_rng(seed)
+    diffs = np.empty(n_boot)
+    for i in range(n_boot):
+        idx = rng.integers(0, n, size=n)
+        diffs[i] = _scores(_confusion(t[idx], pa[idx], k))[1] - _scores(_confusion(t[idx], pb[idx], k))[1]
+    low, high = np.percentile(diffs, [2.5, 97.5])
+    return {"n": n, "macro_f1_a": round(float(f1_a), 4), "macro_f1_b": round(float(f1_b), 4),
+            "diff": round(float(f1_a - f1_b), 4), "diff_ci_low": round(float(low), 4),
+            "diff_ci_high": round(float(high), 4),
+            "share_resamples_a_not_better": round(float((diffs <= 0).mean()), 4)}
 
 
 def main() -> None:

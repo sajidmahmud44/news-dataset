@@ -1,0 +1,5 @@
+﻿test_set,model,train_a,train_b,n,macro_f1_a,macro_f1_b,diff,diff_ci_low,diff_ci_high,share_resamples_a_not_better
+test_2016_2017,tfidf-lr,train,train_jugantor,2000,0.8157,0.8176,-0.0019,-0.0169,0.0127,0.587
+test_2018,tfidf-lr,train,train_jugantor,2000,0.7456,0.7434,0.0023,-0.0134,0.0202,0.39
+test_2019,tfidf-lr,train,train_jugantor,2000,0.7401,0.7317,0.0084,-0.0079,0.0252,0.153
+test_2020,tfidf-lr,train,train_jugantor,2000,0.7551,0.7346,0.0206,0.0053,0.0351,0.008
