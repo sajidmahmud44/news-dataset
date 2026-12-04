@@ -1,23 +1,16 @@
 """Step 02: make the train, validation and test splits from potrika_headlines.csv.
 
 Design: the model sees only the headline, the label is the category, and the
-date is used only to split by year. Newspaper is not part of the study.
-
-Rows come from Inqilab, Ittefaq, jugantor and kaler_kontho only. Somoyer_Alo and
-jaijaidin are dropped because they don't appear in the training years. The four
-papers are pooled. Seed 42 is used for every sample.
+date is used only to split by year. Every row of potrika_headlines.csv is used.
+Seed 42 is used for every sample.
 
   test_2016_2017.csv   500 headlines per category from 2016-2017
   test_2018.csv, test_2019.csv, test_2020.csv   500 per category from that year
   train.csv, val.csv   the remaining 2016-2017 rows; 10% of each category to val
 
-Split files hold only headline, category, date and year. data/splits/source_lookup.csv
-maps each split headline to its newspaper, for describing the dataset in the
-paper only, never for training.
-
-Also deletes train_jugantor.csv, val_jugantor.csv and train_4papers_matched.csv
-from data/splits/ if they exist, checks that no headline is in more than one
-split, and saves rows per category and split to results/split_sizes.csv.
+Split files hold only headline, category, date and year. The script deletes
+data/splits/source_lookup.csv if it exists, checks that no headline is in more
+than one split, and saves rows per category and split to results/split_sizes.csv.
 
 Run from anywhere:  python scripts/02_make_potrika_splits.py
 """
@@ -29,11 +22,10 @@ import pandas as pd
 SEED = 42
 TEST_PER_CATEGORY = 500
 VAL_FRACTION = 0.10
-SOURCES = ["Inqilab", "Ittefaq", "jugantor", "kaler_kontho"]
 IN_PERIOD_YEARS = [2016, 2017]
 LATER_YEARS = [2018, 2019, 2020]
 SPLIT_COLUMNS = ["headline", "category", "date", "year"]
-OBSOLETE = ["train_jugantor.csv", "val_jugantor.csv", "train_4papers_matched.csv"]
+OBSOLETE = ["source_lookup.csv"]
 
 ROOT = Path(__file__).resolve().parents[1]
 IN_HEADLINES = ROOT / "data" / "processed" / "potrika_headlines.csv"
@@ -50,20 +42,14 @@ def sample_per_category(df: pd.DataFrame, n: int, name: str, categories: list) -
 
 
 def main() -> None:
-    df = pd.read_csv(IN_HEADLINES, usecols=SPLIT_COLUMNS + ["source"], encoding="utf-8-sig",
-                     dtype={"headline": str, "category": str, "date": str, "source": str},
-                     keep_default_na=False)
+    df = pd.read_csv(IN_HEADLINES, usecols=SPLIT_COLUMNS, encoding="utf-8-sig",
+                     dtype={"headline": str, "category": str, "date": str}, keep_default_na=False)
     # A fixed row order makes the seeded samples independent of how the input was written.
-    df = df.sort_values(["category", "date", "source", "headline"], kind="stable").reset_index(drop=True)
+    df = df.sort_values(["category", "date", "headline"], kind="stable").reset_index(drop=True)
     categories = sorted(df["category"].unique())
     print(f"Read {len(df):,} headlines, {len(categories)} categories.")
 
-    kept = df["source"].isin(SOURCES)
-    print(f"Dropped {(~kept).sum():,} rows from other papers "
-          f"({', '.join(sorted(df.loc[~kept, 'source'].unique()))}).")
-    df = df[kept]
-
-    # Test sets, four papers pooled
+    # Test sets
     in_period = df[df["year"].isin(IN_PERIOD_YEARS)]
     splits = {"test_2016_2017": sample_per_category(in_period, TEST_PER_CATEGORY, "test_2016_2017", categories)}
     for year in LATER_YEARS:
@@ -86,9 +72,7 @@ def main() -> None:
     for name, part in splits.items():
         part.sort_values(["category", "date"], kind="stable")[SPLIT_COLUMNS].to_csv(
             OUT_DIR / f"{name}.csv", index=False, encoding="utf-8-sig")
-    lookup = pd.concat(splits.values())[["headline", "source"]].sort_values("headline")
-    lookup.to_csv(OUT_DIR / "source_lookup.csv", index=False, encoding="utf-8-sig")
-    print(f"Saved {', '.join(splits)} and source_lookup.csv ({len(lookup):,} rows) to {OUT_DIR.relative_to(ROOT)}")
+    print(f"Saved {', '.join(splits)} to {OUT_DIR.relative_to(ROOT)}")
 
     # Leakage check
     print("\nHeadline overlap check:")

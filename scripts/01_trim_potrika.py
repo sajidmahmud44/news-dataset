@@ -1,13 +1,15 @@
 """Step 01: build one clean, deduplicated headline table from Potrika's RawDataset.
 
-Reads only the Heading, Date and Source columns of every CSV under
-RawDataset/<category>/ (the large News column is skipped), takes the category
-from the folder name, cleans and deduplicates headlines, and writes:
+Reads only the Heading and Date columns of every CSV under RawDataset/<category>/
+(the large News column is skipped), takes the category from the folder name,
+cleans and deduplicates headlines, and writes:
 
   data/processed/potrika_headlines.csv
-      headline, category, date (YYYY-MM-DD), year, month, source
-  results/potrika_counts_category_source_year.csv
-      headline counts per category and newspaper (rows) and year (columns)
+      headline, category, date (YYYY-MM-DD), year, month
+  results/potrika_counts_category_year.csv
+      headline counts per category (rows) and year (columns)
+
+Newspaper is not part of the study, so no newspaper column is kept.
 
 Cleanup (see text_clean.py): Bangla normalizer, whitespace collapsed, and
 headlines with no Bangla character dropped. Then deduplication, in this order:
@@ -28,7 +30,8 @@ RAW = (ROOT / "data" / "raw" / "potrika"
        / "Potrika Raw and Balanced Newspaper Datasets in the Bangla Language with Eight Topics and Five Attributes"
        / "RawDataset")
 OUT_HEADLINES = ROOT / "data" / "processed" / "potrika_headlines.csv"
-OUT_COUNTS = ROOT / "results" / "potrika_counts_category_source_year.csv"
+OUT_COUNTS = ROOT / "results" / "potrika_counts_category_year.csv"
+COLUMNS = ["headline", "category", "date", "year", "month"]
 
 
 def load_raw() -> pd.DataFrame:
@@ -38,13 +41,27 @@ def load_raw() -> pd.DataFrame:
     frames = []
     for path in files:
         # keep_default_na=False: a headline such as "NA" stays text, not a missing value
-        df = pd.read_csv(path, usecols=["Heading", "Date", "Source"],
-                         dtype=str, keep_default_na=False)
+        df = pd.read_csv(path, usecols=["Heading", "Date"], dtype=str, keep_default_na=False)
         df["category"] = path.parent.name
         frames.append(df)
         print(f"  read {path.parent.name}/{path.name}: {len(df):,} rows")
     print(f"Read {len(files)} files.")
     return pd.concat(frames, ignore_index=True)
+
+
+def save_counts(out: pd.DataFrame) -> pd.DataFrame:
+    """Save and return headline counts per category and year, with totals."""
+    counts = out.pivot_table(index="category", columns="year", values="headline",
+                             aggfunc="size", fill_value=0)
+    counts.columns = [str(c) for c in counts.columns]
+    counts["Total"] = counts.sum(axis=1)
+    counts.loc["All"] = counts.sum()
+    counts = counts.astype(int)
+    OUT_COUNTS.parent.mkdir(parents=True, exist_ok=True)
+    counts.to_csv(OUT_COUNTS, encoding="utf-8-sig")
+    print(f"Saved counts to {OUT_COUNTS.relative_to(ROOT)}\n")
+    print(counts.to_string())
+    return counts
 
 
 def report(step: str, before: int, after: int) -> None:
@@ -90,29 +107,14 @@ def main() -> None:
 
     df["year"] = df["date"].dt.year
     df["month"] = df["date"].dt.month
-    df["source"] = df["Source"]
     df = df.sort_values(["category", "date"], kind="stable")
-    out = df[["headline", "category", "date", "year", "month", "source"]].copy()
+    out = df[COLUMNS].copy()
     out["date"] = out["date"].dt.strftime("%Y-%m-%d")
 
     OUT_HEADLINES.parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(OUT_HEADLINES, index=False, encoding="utf-8-sig")
     print(f"\nSaved {len(out):,} headlines to {OUT_HEADLINES.relative_to(ROOT)}")
-
-    # Counts per category, newspaper and year, with row and column totals.
-    counts = out.pivot_table(index=["category", "source"], columns="year",
-                             values="headline", aggfunc="size", fill_value=0)
-    counts.columns = [str(c) for c in counts.columns]
-    counts["Total"] = counts.sum(axis=1)
-    counts.loc[("All", "All"), :] = counts.sum()
-    counts = counts.astype(int)
-
-    OUT_COUNTS.parent.mkdir(parents=True, exist_ok=True)
-    counts.reset_index().to_csv(OUT_COUNTS, index=False, encoding="utf-8-sig")
-    print(f"Saved counts to {OUT_COUNTS.relative_to(ROOT)}\n")
-
-    with pd.option_context("display.width", 200, "display.max_rows", 500):
-        print(counts.to_string())
+    save_counts(out)
 
 
 if __name__ == "__main__":

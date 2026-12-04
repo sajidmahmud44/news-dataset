@@ -1,0 +1,5 @@
+﻿test_set,headlines,tokens,new_tokens,new_token_share,distinct_words,new_distinct_words,new_distinct_share
+test_2016_2017,4000,23735,726,0.0306,9201,719,0.0781
+test_2018,4000,24523,1011,0.0412,9203,971,0.1055
+test_2019,4000,25041,1195,0.0477,9441,1090,0.1155
+test_2020,4000,25081,1548,0.0617,9268,1122,0.1211

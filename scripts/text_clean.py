@@ -8,18 +8,31 @@ Cleanup, in order:
 A headline is kept only if the result contains at least one character in the
 Bengali Unicode block, U+0980 to U+09FF.
 
+Word tokens: TOKEN_PATTERN keeps whole Bangla words, as runs of Bengali-block
+characters, zero-width (non-)joiners and \\w. scikit-learn's default pattern
+uses \\w alone, which does not match Bangla vowel signs and so cuts words into
+fragments. Use TOKEN_PATTERN as token_pattern in TfidfVectorizer, or tokenize().
+
 Usage:
-    from text_clean import clean_headline, has_bangla, clean_headlines
+    from text_clean import clean_headline, has_bangla, clean_headlines, tokenize, TOKEN_PATTERN
     clean_headline(" ঢাকা   আন্তর্জাতিক বাণিজ্য মেলা ")   # one string
     df["headline"] = clean_headlines(df["Heading"])       # a pandas Series
     df = df[df["headline"].map(has_bangla)]
+    tokenize("রোজার আগেই ২ লাখ টন পেঁয়াজ আমদানি")          # ['রোজার', 'আগেই', '২', ...]
 """
 import re
 
 from normalizer import normalize
 
+TOKEN_PATTERN = r"[ঀ-৿‌‍\w]+"
+_TOKEN = re.compile(TOKEN_PATTERN)
 _WHITESPACE = re.compile(r"\s+")
 _BANGLA_CHAR = re.compile(r"[ঀ-৿]")
+
+
+def tokenize(text: str) -> list:
+    """Split a headline into word tokens exactly as the TF-IDF word features do."""
+    return _TOKEN.findall(text)
 
 
 def clean_headline(text) -> str:

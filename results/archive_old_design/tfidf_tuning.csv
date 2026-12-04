@@ -1,0 +1,11 @@
+﻿train_set,val_set,C,val_macro_f1,iterations,chosen
+train,val,0.1,0.7048,58,False
+train,val,1.0,0.7611,151,False
+train,val,10.0,0.7837,242,True
+train,val,30.0,0.7788,235,False
+train,val,100.0,0.7776,179,False
+train_jugantor,val_jugantor,0.1,0.7134,44,False
+train_jugantor,val_jugantor,1.0,0.7847,83,False
+train_jugantor,val_jugantor,10.0,0.8029,155,True
+train_jugantor,val_jugantor,30.0,0.8024,154,False
+train_jugantor,val_jugantor,100.0,0.802,127,False

@@ -4,6 +4,10 @@
 
 Research project on temporal drift in Bangla news headline classification, using the Potrika dataset.
 
+- The model sees only the headline; the label is the category; the date is used only to split by year.
+- Newspaper is not part of the study in any way: no source columns, filters, tables or analysis by newspaper.
+- Results and scripts from the earlier design that used newspaper are kept in `results/archive_old_design/` and `scripts/archive/`. Don't build on them.
+
 ## Data rules
 
 - Never modify, move, or delete anything under `data/raw/`. Treat it as read-only.
