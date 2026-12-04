@@ -3,6 +3,7 @@
 
 pandas==3.1.2
 numpy==2.5.5
+matplotlib==3.11.2
 
 # csebuetnlp Bangla normalizer (used by scripts/text_clean.py, as BanglaBERT expects),
 # pinned to the commit used to build data/processed/potrika_headlines.csv
