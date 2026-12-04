@@ -1,0 +1,18 @@
+# Data: raw Potrika files, processed data and splits (several GB, rebuilt by scripts/)
+data/
+*.zip
+
+# Python and Jupyter
+__pycache__/
+.ipynb_checkpoints/
+
+# Model weights and training checkpoints
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+*.h5
+*.onnx
+checkpoints/
+checkpoint-*/

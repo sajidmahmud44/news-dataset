@@ -1,0 +1,13 @@
+# Python 3.12. Install with: pip install -r requirements.txt
+# The normalizer comes from GitHub, so git must be installed.
+
+pandas==3.1.2
+numpy==2.5.5
+
+# csebuetnlp Bangla normalizer (used by scripts/text_clean.py, as BanglaBERT expects),
+# pinned to the commit used to build data/processed/potrika_headlines.csv
+normalizer @ git+https://github.com/csebuetnlp/normalizer@d405944dde5ceeacb7c2fd3245ae2a9dea5f35c9
+# Its dependencies, pinned because they change how text is normalized
+ftfy==6.0.3
+emoji==1.4.2
+regex==2026.12.2
