@@ -1,0 +1,5 @@
+﻿test_set,tfidf_macro_f1,tfidf_macro_f1_ci_low,tfidf_macro_f1_ci_high,tfidf_accuracy,tfidf_macro_f1_drop,banglabert_macro_f1,banglabert_macro_f1_ci_low,banglabert_macro_f1_ci_high,banglabert_accuracy,banglabert_macro_f1_drop
+test_2016_2017,0.8162,0.8045,0.827,0.81,0.0,0.8728,0.8623,0.8832,0.8712,0.0
+test_2018,0.7569,0.7427,0.7698,0.7498,0.0593,0.8408,0.8287,0.8507,0.8387,0.032
+test_2019,0.7172,0.7035,0.7299,0.7145,0.099,0.8201,0.809,0.8309,0.8183,0.0527
+test_2020,0.7183,0.7051,0.7322,0.7113,0.0979,0.8193,0.807,0.8299,0.8155,0.0535
