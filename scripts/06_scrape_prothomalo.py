@@ -59,7 +59,7 @@ import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -112,32 +112,60 @@ class SiteDown(Exception):
 
 # --------------------------------------------------------------------------- HTTP
 
+def ascii_url(url):
+    """Percent-encode non-ASCII characters (and spaces) so urllib can send the URL.
+    Existing %XX escapes are kept, so encoding an encoded URL changes nothing."""
+    parts = urlsplit(url)
+    netloc = parts.netloc if parts.netloc.isascii() else parts.netloc.encode("idna").decode("ascii")
+    path = quote(parts.path, safe="/%:@!$&'()*+,;=-._~")
+    query = quote(parts.query, safe="/?%:@!$&'()*+,;=-._~")
+    return urlunsplit((parts.scheme, netloc, path, query, ""))
+
+
+def header_text(value):
+    """http.client decodes headers as ISO-8859-1; recover UTF-8 text (e.g. a Bangla Location)."""
+    try:
+        return value.encode("iso-8859-1").decode("utf-8")
+    except UnicodeError:
+        return value
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Hand redirects back to Fetcher.get, which follows them itself (see there)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class Fetcher:
     """One request at a time, at least `delay` seconds after the previous one ended."""
 
     RETRY_WAITS = [30, 90, 300]   # seconds to wait before each retry of a failed request
+    MAX_REDIRECTS = 5
+    REDIRECT_CODES = (301, 302, 303, 307, 308)
 
     def __init__(self, delay):
         self.delay = delay
         self.ready_at = 0.0
         self.requests = 0
         self.disallowed = []   # robots.txt Disallow rules (compiled), set by read_robots()
+        self.opener = urllib.request.build_opener(_NoRedirect)
 
     def _once(self, url):
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"})
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                status, body, headers, final_url = response.status, response.read(), response.headers, response.geturl()
-        except urllib.error.HTTPError as error:
-            status, body, headers, final_url = error.code, error.read(), error.headers, url
+            with self.opener.open(request, timeout=30) as response:
+                status, body, headers = response.status, response.read(), response.headers
+        except urllib.error.HTTPError as error:   # 3xx (redirects are not followed here), 4xx, 5xx
+            status, body, headers = error.code, error.read(), error.headers
         if headers.get("Content-Encoding", "").lower() == "gzip":
             body = gzip.decompress(body)
-        return status, body.decode("utf-8", errors="replace"), headers, final_url
+        return status, body.decode("utf-8", errors="replace"), headers
 
-    def get(self, url):
-        """Return (status, text, final_url). 2xx and 4xx other than 403/429 are returned to the caller."""
-        path = urlsplit(url).path or "/"
-        if any(rule.match(path) for rule in self.disallowed):
+    def _request(self, url):
+        """One URL, no redirects followed: (status, text, headers), with retries and the stop rules."""
+        request_url = ascii_url(url)
+        if any(rule.match(urlsplit(request_url).path or "/") for rule in self.disallowed):
             raise Blocked(f"robots.txt disallows {url}")
         problem = None
         for attempt in range(len(self.RETRY_WAITS) + 1):
@@ -149,7 +177,7 @@ class Fetcher:
             if pause > 0:
                 time.sleep(pause)
             try:
-                status, text, headers, final_url = self._once(url)
+                status, text, headers = self._once(request_url)
             except (OSError, http.client.HTTPException) as error:   # network errors, timeouts, bad gzip
                 problem = f"network error for {url} ({type(error).__name__}: {error})"
                 continue
@@ -163,10 +191,26 @@ class Fetcher:
             if status == 429 or status >= 500:
                 problem = f"HTTP {status} for {url}"
                 continue
-            return status, text, final_url
+            return status, text, headers
         if problem.startswith("HTTP 429"):
             raise Blocked(f"still rate-limited after waiting: {problem}")
         raise SiteDown(f"{problem}, after {len(self.RETRY_WAITS) + 1} tries")
+
+    def get(self, url):
+        """Return (status, text, final_url). 2xx and 4xx other than 403/429 are returned to the caller.
+
+        Redirects are followed here rather than by urllib, so every hop is percent-encoded,
+        waits out the delay, and passes the robots.txt and bot-challenge checks. A redirect
+        to another site is not followed: its 3xx status is returned with the target URL."""
+        for _ in range(self.MAX_REDIRECTS + 1):
+            status, text, headers = self._request(url)
+            location = headers.get("Location")
+            if status not in self.REDIRECT_CODES or not location:
+                return status, text, url
+            url = urljoin(ascii_url(url), header_text(location))
+            if urlsplit(url).netloc != HOST:
+                return status, "", url
+        raise ValueError(f"more than {self.MAX_REDIRECTS} redirects, last to {url}")
 
 
 def read_robots(fetcher):
@@ -463,11 +507,16 @@ class Collector:
                 row, reason = None, None
                 try:
                     row, reason = fetch_article(self.fetcher, url, slot.category, self.first_day, self.last_day)
+                except Blocked:
+                    raise   # stop the run; the URL is not logged, so a later run tries it again
                 except SiteDown:
                     # Logged so a restart moves past this URL; its slot takes the next one.
                     self.skip_writer.writerow({"url": url, "category": slot.category, "reason": "server errors after retries"})
                     self.skip_file.flush()
                     raise
+                except Exception as error:   # anything unexpected for this one URL: log it, skip it, go on
+                    reason = f"unexpected error: {type(error).__name__}: {error}"[:300]
+                    print(f"  skipped {url}: {reason}", flush=True)
                 if row:
                     self.out_writer.writerow(row)
                     self.out_file.flush()
