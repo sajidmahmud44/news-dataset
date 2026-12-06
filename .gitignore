@@ -16,3 +16,6 @@ __pycache__/
 *.onnx
 checkpoints/
 checkpoint-*/
+
+# Saved models for reuse (rebuilt by scripts/, e.g. 11_tfidf_final.py)
+models/
