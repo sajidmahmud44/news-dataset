@@ -1,6 +1,6 @@
 """Is BanglaBERT's drop smaller than TF-IDF's? Bootstrap of the difference in drops.
 
-For each later test set (test_2018, test_2019, test_2020):
+For each later test set (test_2018, test_2019, test_2020, test_2024_2026):
     drop(model)  = macro-F1 on test_2016_2017 - macro-F1 on the later set
     difference   = drop(tfidf-lr) - drop(banglabert)
 A positive difference means BanglaBERT loses less than TF-IDF.
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PRED_DIR = ROOT / "results" / "predictions"
 OUT = ROOT / "results" / "drop_comparison.csv"
 BASE = "test_2016_2017"
-LATER = ["test_2018", "test_2019", "test_2020"]
+LATER = ["test_2018", "test_2019", "test_2020", "test_2024_2026"]
 MODEL_A, MODEL_B = "tfidf-lr", "banglabert"   # difference = drop(A) - drop(B)
 N_BOOT = 1000
 SEED = 42

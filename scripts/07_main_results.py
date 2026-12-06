@@ -1,4 +1,4 @@
-"""Main results table: TF-IDF and BanglaBERT side by side on the four test sets.
+"""Main results table: TF-IDF and BanglaBERT side by side on the five test sets.
 
 Reads the latest scores in results/scores.csv (written by evaluate.py) for models
 tfidf-lr and banglabert, both trained on train, and writes:
@@ -21,7 +21,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
-TEST_SETS = ["test_2016_2017", "test_2018", "test_2019", "test_2020"]
+TEST_SETS = ["test_2016_2017", "test_2018", "test_2019", "test_2020", "test_2024_2026"]
 BASE = TEST_SETS[0]
 MODELS = {"tfidf-lr": "tfidf", "banglabert": "banglabert"}   # name in scores.csv -> column prefix
 TRAIN_SET = "train"
