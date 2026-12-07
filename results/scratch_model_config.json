@@ -1,0 +1,95 @@
+{
+  "model": "scratch_transformer",
+  "description": "Transformer encoder classifier trained from scratch (random initialization, no pretrained weights) on the headline alone; vocabulary from train.csv (2016-17) only.",
+  "parameters": {
+    "total": 7273992,
+    "token_embedding": 4096000,
+    "position_embedding": 16384,
+    "encoder": 3159552,
+    "classifier": 2056
+  },
+  "labels": [
+    "Economy",
+    "Education",
+    "Entertainment",
+    "International",
+    "National",
+    "Politics",
+    "Science&Technology",
+    "Sports"
+  ],
+  "tokenizer": {
+    "algorithm": "SentencePiece unigram",
+    "vocab_size": 16000,
+    "character_coverage": 1.0,
+    "normalization_rule": "identity",
+    "special_tokens": {
+      "[PAD]": 0,
+      "[UNK]": 1,
+      "[CLS]": 2
+    },
+    "trained_on": "train.csv headlines (206,191)",
+    "sentencepiece": "0.2.3",
+    "train_pieces_per_headline": {
+      "median_pieces": 8.0,
+      "mean_pieces": 8.03,
+      "p99_pieces": 17.0,
+      "share_truncated": 0.0001
+    }
+  },
+  "architecture": {
+    "max_length": 64,
+    "d_model": 256,
+    "n_layers": 4,
+    "n_heads": 4,
+    "d_ff": 1024,
+    "dropout": 0.1,
+    "activation": "gelu",
+    "norm_first": true,
+    "init_std": 0.02,
+    "vocab_size": 16000,
+    "num_labels": 8,
+    "embeddings": "token embeddings + learned position embeddings, summed, then dropout",
+    "classifier_input": "final hidden state of [CLS], the first token",
+    "classifier": "one linear layer",
+    "padding": "masked out of attention"
+  },
+  "training": {
+    "seed": 42,
+    "learning_rate": 0.0005,
+    "adam_betas": [
+      0.9,
+      0.999
+    ],
+    "adam_eps": 1e-08,
+    "weight_decay": 0.01,
+    "warmup_fraction": 0.1,
+    "batch_size": 64,
+    "max_epochs": 15,
+    "early_stopping_patience": 3,
+    "max_grad_norm": 1.0,
+    "fp16": true,
+    "eval_batch_size": 256,
+    "optimizer": "AdamW",
+    "schedule": "linear warmup from 0, then linear decay to 0 at max_epochs",
+    "loss": "cross-entropy weighted by n_train / (n_categories x n_category)",
+    "model_selection": "epoch with the best macro-F1 on val.csv",
+    "train_set": "train.csv",
+    "val_set": "val.csv",
+    "train_headlines": 206191,
+    "steps_per_epoch": 3222,
+    "total_steps": 48330,
+    "warmup_steps": 4833,
+    "class_weights": {
+      "Economy": 1.9429,
+      "Education": 6.1018,
+      "Entertainment": 1.964,
+      "International": 0.9597,
+      "National": 0.2695,
+      "Politics": 3.4356,
+      "Science&Technology": 2.7768,
+      "Sports": 0.7097
+    }
+  },
+  "torch": "2.15.0+cpu"
+}

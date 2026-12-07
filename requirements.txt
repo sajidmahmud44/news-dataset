@@ -13,3 +13,9 @@ normalizer @ git+https://github.com/csebuetnlp/normalizer@d405944dde5ceeacb7c2fd
 ftfy==6.0.3
 emoji==1.4.2
 regex==2026.12.2
+
+# Tokenizer of the from-scratch transformer (scripts/12_scratch_tokenizer.py, scripts/scratch_transformer.py);
+# notebooks/scratch_transformer.ipynb installs the same version on Colab
+sentencepiece==0.2.3
+# scratch_transformer.py also needs PyTorch, not pinned here because the build depends on the machine
+# (CPU or CUDA); the CPU smoke test used torch 2.15.0+cpu, Colab brings its own.
