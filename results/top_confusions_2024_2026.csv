@@ -1,0 +1,16 @@
+﻿model,rank,true,pred,count,true_category_n,share_of_true_category
+tfidf-lr,1,Politics,National,403,770,0.5234
+tfidf-lr,2,Education,National,236,770,0.3065
+tfidf-lr,3,Economy,National,134,770,0.174
+tfidf-lr,4,Science&Technology,International,122,770,0.1584
+tfidf-lr,5,International,National,103,770,0.1338
+scratch_transformer,1,Politics,National,270,770,0.3506
+scratch_transformer,2,Education,National,163,770,0.2117
+scratch_transformer,3,Science&Technology,International,113,770,0.1468
+scratch_transformer,4,Education,International,86,770,0.1117
+scratch_transformer,5,Economy,International,73,770,0.0948
+banglabert,1,Politics,National,275,770,0.3571
+banglabert,2,Education,National,153,770,0.1987
+banglabert,3,Science&Technology,International,98,770,0.1273
+banglabert,4,Education,Science&Technology,85,770,0.1104
+banglabert,5,Economy,National,53,770,0.0688
