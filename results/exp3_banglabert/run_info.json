@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "condition": "replay",
+    "epochs": 3,
+    "learning_rate": 2e-05,
+    "max_length": 64,
+    "batch_size": 32,
+    "fp16": true,
+    "weight_decay": 0.01,
+    "warmup_fraction": 0.1,
+    "max_grad_norm": 1.0
+  },
+  "model_dir": "/content/drive/MyDrive/banglabert-output/banglabert_best",
+  "labels": [
+    "Economy",
+    "Education",
+    "Entertainment",
+    "International",
+    "National",
+    "Politics",
+    "Science&Technology",
+    "Sports"
+  ],
+  "gpu": "Tesla T4",
+  "torch": "2.14.1+cu130",
+  "transformers": "5.24.1",
+  "train_fingerprint": "96a0058289ec10b1"
+}
