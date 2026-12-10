@@ -9,3 +9,8 @@
 2026-12-06T00:49:21,banglabert,train,test_2020,results\predictions\banglabert__train__test_2020.csv,4000,0.8155,0.803,0.8273,0.8193,0.807,0.8299,0.7966,0.8108,0.9089,0.8571,0.6371,0.7982,0.8263,0.9193
 2026-12-07T01:34:59,tfidf-lr,train,test_2024_2026,results\predictions\tfidf-lr__train__test_2024_2026.csv,6160,0.6593,0.6476,0.6706,0.6659,0.6547,0.6768,0.7283,0.5929,0.7475,0.684,0.4796,0.5165,0.7275,0.8506
 2026-12-07T01:52:49,banglabert,train,test_2024_2026,results\predictions\banglabert__train__test_2024_2026.csv,6160,0.7471,0.7359,0.757,0.7484,0.7371,0.7582,0.8079,0.6749,0.8221,0.764,0.5883,0.6576,0.7842,0.8879
+2026-12-10T16:12:00,scratch_transformer,train,test_2016_2017,results\predictions\scratch_transformer__train__test_2016_2017.csv,4000,0.8187,0.807,0.8307,0.8207,0.8098,0.8323,0.7823,0.8212,0.8604,0.8215,0.684,0.8556,0.8422,0.8986
+2026-12-10T16:12:09,scratch_transformer,train,test_2018,results\predictions\scratch_transformer__train__test_2018.csv,4000,0.7535,0.7397,0.7665,0.755,0.7411,0.768,0.7291,0.7128,0.8215,0.7672,0.5982,0.7894,0.7616,0.8598
+2026-12-10T16:12:17,scratch_transformer,train,test_2019,results\predictions\scratch_transformer__train__test_2019.csv,4000,0.731,0.7182,0.744,0.7316,0.7186,0.745,0.7075,0.6847,0.8168,0.7267,0.5867,0.7293,0.7563,0.8449
+2026-12-10T16:12:24,scratch_transformer,train,test_2020,results\predictions\scratch_transformer__train__test_2020.csv,4000,0.7265,0.7127,0.7405,0.7312,0.7177,0.7447,0.724,0.7178,0.8029,0.7519,0.5487,0.6999,0.7492,0.8549
+2026-12-10T16:12:30,scratch_transformer,train,test_2024_2026,results\predictions\scratch_transformer__train__test_2024_2026.csv,6160,0.6657,0.6536,0.6774,0.6668,0.6549,0.6786,0.7074,0.5844,0.7245,0.6659,0.523,0.5721,0.7125,0.8446
