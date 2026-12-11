@@ -24,16 +24,23 @@ Two conditions:
 
 24 fits, WORKERS (3) at a time in separate processes. One fit took about 22 minutes on
 its own on the laptop. The main process writes each finished run to
-results/exp3_tfidf.csv at once; a restart skips the runs already there, so the script can
-be stopped (Ctrl+C) and started again. While it runs it projects the total time of this
-session from the fits so far (a fit still running counts at least its time so far); if
-the projection goes over MAX_HOURS (5) it stops the workers and says so. Runs finished
-before the stop stay in the CSV.
+results/exp3_tfidf.csv at once, with its prediction files; a restart skips the runs that
+have both, so the script can be stopped (Ctrl+C) and started again. A run in the CSV
+without its prediction files (the CSV was made before the script saved predictions) is
+fitted again for them, and must give the CSV's scores and feature count, or the script
+stops and saves nothing for it; the CSV keeps its row. While it runs it projects the total
+time of this session from the fits so far (a fit still running counts at least its time
+so far); if the projection goes over MAX_HOURS (5) it stops the workers and says so. Runs
+finished before the stop stay in the CSV.
 
 Outputs
   results/exp3_tfidf.csv            one row per fit: condition, seed, k per category, n_new,
                                     macro-F1 and accuracy on both test sets, features,
                                     iterations, converged, seconds, C, new_share, finished
+  results/exp3_tfidf/predictions/   tfidf-lr__<condition>__<run>__<test>.csv for both test sets,
+                                    columns headline, true, pred, rows in test-file order;
+                                    <run> is k0013_seed42 and so on, size 0 is none__k0000
+                                    (the saved model)
   results/exp3_tfidf_summary.csv    per condition and size: number of seeds, mean, SD, min,
                                     max of macro-F1 on both test sets, mean accuracy; share
                                     of the drop recovered on test_2024_2026 =
@@ -71,6 +78,7 @@ RESULTS = ROOT / "results"
 OUT_RUNS = RESULTS / "exp3_tfidf.csv"
 OUT_SUMMARY = RESULTS / "exp3_tfidf_summary.csv"
 OUT_FIG = RESULTS / "figures" / "exp3_tfidf_recovery.png"
+PRED_DIR = RESULTS / "exp3_tfidf" / "predictions"
 SAVED_MODEL = ROOT / "models" / "tfidf_final.joblib"
 SAVED_PREDS = RESULTS / "predictions" / "tfidf-lr__train__test_2024_2026.csv"
 NEW_TEST, OLD_TEST = "test_2024_2026", "test_2016_2017"
@@ -143,7 +151,8 @@ def init_worker(train_limit) -> None:
     _DATA["orders"] = slice_orders(_DATA["pool"])
 
 
-def run_one(condition: str, seed: int, k: int) -> dict:
+def run_one(condition: str, seed: int, k: int) -> tuple:
+    """One fit: its results row, and its predictions on both test sets."""
     train, pool = _DATA["train"], _DATA["pool"]
     rows = slice_rows(_DATA["orders"][seed], k)
     texts = pd.concat([train["headline"], pool["headline"].iloc[rows]], ignore_index=True)
@@ -156,14 +165,14 @@ def run_one(condition: str, seed: int, k: int) -> dict:
     fit_seconds = time.time() - t0
     clf = model.named_steps["classifier"]
     n_iter = int(clf.n_iter_[0])
-    return {"condition": condition, "vectorizer": "full_refit", "seed": seed, "k_per_category": k,
-            "n_new": len(rows),
-            **scores_row(model.predict(_DATA[NEW_TEST]["headline"]), model.predict(_DATA[OLD_TEST]["headline"]),
-                         _DATA),
-            "n_features": int(clf.coef_.shape[1]), "iterations": n_iter, "converged": n_iter < clf.max_iter,
-            "fit_seconds": round(fit_seconds, 1), "run_seconds": round(time.time() - t0, 1),
-            "C": C, "new_share": NEW_SHARE if condition == "era_weighted" else None,
-            "finished": datetime.now().isoformat(timespec="seconds")}
+    preds = {test: model.predict(_DATA[test]["headline"]) for test in (NEW_TEST, OLD_TEST)}
+    row = {"condition": condition, "vectorizer": "full_refit", "seed": seed, "k_per_category": k,
+           "n_new": len(rows), **scores_row(preds[NEW_TEST], preds[OLD_TEST], _DATA),
+           "n_features": int(clf.coef_.shape[1]), "iterations": n_iter, "converged": n_iter < clf.max_iter,
+           "fit_seconds": round(fit_seconds, 1), "run_seconds": round(time.time() - t0, 1),
+           "C": C, "new_share": NEW_SHARE if condition == "era_weighted" else None,
+           "finished": datetime.now().isoformat(timespec="seconds")}
+    return row, preds
 
 
 # ---------- the results file ----------
@@ -207,17 +216,65 @@ def done_keys(runs: pd.DataFrame) -> set:
     return {(c, int(s), int(k)) for c, s, k in zip(fits["condition"], fits["seed"], fits["k_per_category"])}
 
 
+# ---------- prediction files ----------
+
+def pred_path(condition: str, seed, k: int, test: str) -> Path:
+    """results/exp3_tfidf/predictions/tfidf-lr__<condition>__<run>__<test>.csv; size 0 is none__k0000."""
+    run = "k0000" if k == 0 else f"k{k:04d}_seed{int(seed)}"
+    return PRED_DIR / f"tfidf-lr__{condition}__{run}__{test}.csv"
+
+
+def has_predictions(condition: str, seed, k: int) -> bool:
+    return all(pred_path(condition, seed, k, test).exists() for test in (NEW_TEST, OLD_TEST))
+
+
+def save_predictions(condition: str, seed, k: int, preds: dict, data: dict) -> None:
+    PRED_DIR.mkdir(parents=True, exist_ok=True)
+    for test in (NEW_TEST, OLD_TEST):
+        path = pred_path(condition, seed, k, test)
+        out = pd.DataFrame({"headline": data[test]["headline"].to_numpy(), "true": data[test]["category"].to_numpy(),
+                            "pred": preds[test]})
+        tmp = path.with_suffix(".tmp")
+        out.to_csv(tmp, index=False, encoding="utf-8-sig")
+        os.replace(tmp, path)
+
+
+def check_reproduced(row: dict, saved: pd.Series) -> None:
+    """A run fitted again only for its predictions must give the CSV's scores and feature count."""
+    columns = ["n_new", f"macro_f1_{NEW_TEST}", f"accuracy_{NEW_TEST}", f"macro_f1_{OLD_TEST}", f"accuracy_{OLD_TEST}"]
+    if row["vectorizer"] == "full_refit":
+        columns.append("n_features")
+    differ = {c: (float(saved[c]), float(row[c])) for c in columns if abs(float(saved[c]) - float(row[c])) > 1e-9}
+    if differ:
+        sys.exit(f"\nSTOP: fitted again, {row['condition']} seed {row['seed']} k {row['k_per_category']} does not "
+                 f"reproduce its row in {OUT_RUNS.name} (column: CSV, now): {differ}. Its predictions were not "
+                 f"saved, since they would not be the predictions behind the CSV's scores.")
+    if row["vectorizer"] == "full_refit" and int(saved["iterations"]) != row["iterations"]:
+        print(f"  note: same scores, but {row['iterations']} iterations now and {int(saved['iterations'])} in the CSV",
+              flush=True)
+
+
 # ---------- run ----------
 
-def saved_model_row(data: dict) -> dict:
+def saved_model_row(data: dict) -> tuple:
+    """Size 0: the saved model's results row and its predictions on both test sets."""
     import joblib
     saved = joblib.load(SAVED_MODEL)
-    p_new, p_old = saved.predict(data[NEW_TEST]["headline"]), saved.predict(data[OLD_TEST]["headline"])
+    preds = {test: saved.predict(data[test]["headline"]) for test in (NEW_TEST, OLD_TEST)}
     saved_preds = pd.read_csv(SAVED_PREDS, dtype=str, keep_default_na=False, encoding="utf-8-sig")["pred"]
-    if not (saved_preds.to_numpy() == p_new).all():
+    if not (saved_preds.to_numpy() == preds[NEW_TEST]).all():
         sys.exit(f"STOP: {SAVED_MODEL.name} does not reproduce {SAVED_PREDS.name}")
-    return {"condition": "none", "vectorizer": "saved_model", "seed": None, "k_per_category": 0, "n_new": 0,
-            **scores_row(p_new, p_old, data), "C": C, "finished": datetime.now().isoformat(timespec="seconds")}
+    row = {"condition": "none", "vectorizer": "saved_model", "seed": None, "k_per_category": 0, "n_new": 0,
+           **scores_row(preds[NEW_TEST], preds[OLD_TEST], data), "C": C,
+           "finished": datetime.now().isoformat(timespec="seconds")}
+    return row, preds
+
+
+def saved_row(runs: pd.DataFrame, condition: str, seed, k: int) -> pd.Series:
+    if k == 0:
+        return runs[runs["vectorizer"] == "saved_model"].iloc[0]
+    fits = runs[runs["vectorizer"] == "full_refit"]
+    return fits[(fits["condition"] == condition) & (fits["seed"] == seed) & (fits["k_per_category"] == k)].iloc[0]
 
 
 def projected_hours(start, durations, running, n_pending) -> float:
@@ -246,18 +303,29 @@ def run_all(train_limit=TRAIN_LIMIT) -> None:
         sys.exit(f"STOP: the smallest pool category is not {SCHEDULE[-1][0]}")
 
     runs = read_runs()
-    if runs.empty or not (runs["vectorizer"] == "saved_model").any():
-        append_run(saved_model_row(data))
-        row = read_runs().iloc[0]
+    has_size_zero = not runs.empty and (runs["vectorizer"] == "saved_model").any()
+    if not has_size_zero or not has_predictions("none", None, 0):
+        row, preds = saved_model_row(data)
+        if has_size_zero:
+            check_reproduced(row, saved_row(runs, "none", None, 0))
+        save_predictions("none", None, 0, preds, data)
+        if not has_size_zero:
+            append_run(row)
         print(f"Size 0 (saved model): {NEW_TEST} {row[f'macro_f1_{NEW_TEST}']:.4f}, "
-              f"{OLD_TEST} {row[f'macro_f1_{OLD_TEST}']:.4f}")
-    done = done_keys(read_runs())
-    pending = [p for p in PLAN if p not in done]
-    print(f"{len(PLAN)} fits in the plan, {len(done & set(PLAN))} already in {OUT_RUNS.name}, {len(pending)} to run, "
+              f"{OLD_TEST} {row[f'macro_f1_{OLD_TEST}']:.4f}, predictions saved in {PRED_DIR.relative_to(ROOT)}")
+    runs = read_runs()
+    done = done_keys(runs) & set(PLAN)
+    pending = [p for p in PLAN if p not in done or not has_predictions(*p)]
+    refits = {p for p in pending if p in done}
+    print(f"{len(PLAN)} fits in the plan, {len(done)} already in {OUT_RUNS.name}, {len(pending)} to run, "
           f"{WORKERS} at a time. Stops if the projected total goes over {MAX_HOURS:g} h.", flush=True)
+    if refits:
+        print(f"Of these, {len(refits)} are already in {OUT_RUNS.name} but have no prediction files: they are fitted "
+              f"again only for those, and must reproduce their rows.", flush=True)
     if not pending:
         print("Nothing to run. Next: python scripts/14_exp3_tfidf_adapt.py --summary-only")
         return
+    n_pending, n_finished = len(pending), 0
 
     durations = {c: [] for c in CONDITIONS}
     running = {}
@@ -274,14 +342,19 @@ def run_all(train_limit=TRAIN_LIMIT) -> None:
             time.sleep(POLL_SECONDS)
             for key, (res, t0) in list(running.items()):
                 if res.ready():
-                    row = res.get()          # re-raises a worker's error
-                    append_run(row)
+                    row, preds = res.get()          # re-raises a worker's error
+                    if key in refits:
+                        check_reproduced(row, saved_row(runs, *key))
+                    save_predictions(*key, preds, data)
+                    if key not in refits:
+                        append_run(row)
                     durations[key[0]].append(time.time() - t0)
                     del running[key]
-                    n_done = len(done_keys(read_runs()) & set(PLAN))
+                    n_finished += 1
                     print(f"  finished {key[0]:<12} seed {key[1]} k {key[2]:>4}: "
                           f"{NEW_TEST} {row[f'macro_f1_{NEW_TEST}']:.4f}  {OLD_TEST} {row[f'macro_f1_{OLD_TEST}']:.4f}  "
-                          f"{row['run_seconds'] / 60:.0f} min, {row['iterations']} it  [{n_done}/{len(PLAN)} saved]",
+                          f"{row['run_seconds'] / 60:.0f} min, {row['iterations']} it"
+                          f"{', same as the CSV' if key in refits else ''}  [{n_finished}/{n_pending} this session]",
                           flush=True)
             hours = projected_hours(start, durations, running, pending)
             if time.time() - last_report > 600:
@@ -289,15 +362,16 @@ def run_all(train_limit=TRAIN_LIMIT) -> None:
                 last_report = time.time()
             if hours > MAX_HOURS:
                 pool_.terminate()
-                n_done = len(done_keys(read_runs()) & set(PLAN))
+                saved = done_keys(read_runs()) & set(PLAN)
+                n_done = sum(has_predictions(*p) for p in saved)
                 sys.exit(f"\nSTOP: the projected total is {hours:.1f} h, over {MAX_HOURS:g} h. The fits still running "
-                         f"were stopped; {n_done} of {len(PLAN)} finished fits are saved in {OUT_RUNS}. "
-                         f"Running the same command again resumes from there.")
+                         f"were stopped; {n_done} of {len(PLAN)} fits are saved in {OUT_RUNS} with their prediction "
+                         f"files. Running the same command again resumes from there.")
     finally:
         pool_.terminate()
         pool_.join()
-    print(f"\nAll {len(PLAN)} fits saved in {OUT_RUNS} ({(time.time() - start) / 3600:.1f} h). "
-          f"Next: python scripts/14_exp3_tfidf_adapt.py --summary-only")
+    print(f"\nAll {len(PLAN)} fits saved in {OUT_RUNS}, with prediction files in {PRED_DIR.relative_to(ROOT)} "
+          f"({(time.time() - start) / 3600:.1f} h). Next: python scripts/14_exp3_tfidf_adapt.py --summary-only")
 
 
 # ---------- summary and figure ----------
