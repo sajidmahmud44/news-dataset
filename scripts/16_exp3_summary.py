@@ -1,41 +1,48 @@
-"""Experiment 3 summary: TF-IDF and BanglaBERT recovery with new 2024-26 headlines, side by side.
+"""Experiment 3 summary: TF-IDF, BanglaBERT and the from-scratch transformer recovering with new 2024-26
+headlines, side by side.
 
 Inputs
   results/exp3_tfidf.csv                                   14_exp3_tfidf_adapt.py, all 24 fits and size 0
   results/exp3_banglabert/results_banglabert_adapt.csv     notebooks/banglabert_adapt.ipynb, all 12 runs and size 0
-  results/exp3_banglabert/predictions/                     optional: if there, every file is scored again here
-                                                           and must give the notebook's numbers
-Download the notebook's Drive folder banglabert-adapt-output (results CSV, run_info.json, predictions/) into
-results/exp3_banglabert/.
+  results/exp3_scratch/results_scratch_adapt.csv           notebooks/scratch_adapt.ipynb, all 12 runs and size 0
+  results/exp3_banglabert/predictions/,                    optional: if there, every file is scored again here
+  results/exp3_scratch/predictions/                        and must give the notebook's numbers
+Download each notebook's Drive folder (results CSV, run_info.json, predictions/) into the project:
+banglabert-adapt-output into results/exp3_banglabert/, scratch-adapt-output into results/exp3_scratch/.
 
-Checks before writing (any failure stops the script):
-  - both files complete; the BanglaBERT runs used the same slices as TF-IDF: n_new per seed and k as in
-    exp3_tfidf.csv, and, if data/adapt_slices/manifest.csv exists, each slice_fingerprint as in the manifest
+Checks before writing (any failure stops the script), for each of the two notebooks:
+  - its file complete; its runs used the same slices as TF-IDF: n_new per seed and k as in exp3_tfidf.csv,
+    and, if data/adapt_slices/manifest.csv exists, each slice_fingerprint as in the manifest
   - prediction files, if there: test-file row order, and macro-F1 and accuracy within 0.0001 of the CSV
-  - BanglaBERT's size 0 against its rows in results/scores.csv (a warning only: fp16 on another GPU can
+  - its size 0 against the model's rows in results/scores.csv (a warning only: fp16 on another GPU can
     change a few predictions)
+and across the two: every run of BanglaBERT and of the from-scratch transformer drew the same train.csv sample
+(n_old and train_sample_fingerprint).
 
 Each model is measured against its own size 0 (the model trained on train.csv only):
   share_of_drop_recovered = (F1_n - F1_0) / (F1_0 on test_2016_2017 - F1_0 on test_2024_2026), on test_2024_2026
   change_test_2016_2017   = F1_n - F1_0, on test_2016_2017 (forgetting)
 
 Conditions
-  tfidf-lr    unweighted     full refit on train.csv + slice, every headline weight 1
-  tfidf-lr    era_weighted   the same, the slice carrying 50% of the training weight
-  banglabert  replay         the fine-tuned model trained 3 more epochs on the slice + an equal-size random
-                             sample of train.csv
+  tfidf-lr             unweighted     full refit on train.csv + slice, every headline weight 1
+  tfidf-lr             era_weighted   the same, the slice carrying 50% of the training weight
+  banglabert           replay         the fine-tuned model trained 3 more epochs on the slice + an equal-size
+                                      random sample of train.csv
+  scratch_transformer  replay         the same for the from-scratch transformer, with its own learning rate and
+                                      batch size and its original tokenizer
 
 Outputs
   results/exp3_summary.csv               per model, condition and size: seeds, mean, SD, min, max of macro-F1
                                          on both test sets, mean accuracy, share recovered, change on 2016-17
   results/figures/exp3_recovery.png      macro-F1 on test_2024_2026, and the change on test_2016_2017 from size 0,
-                                         against new headlines, for all three conditions
+                                         against new headlines, for all four conditions
 
 Run from the project folder:  python scripts/16_exp3_summary.py
 """
 import argparse
 import importlib.util
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -48,9 +55,6 @@ _spec.loader.exec_module(exp3)
 
 NEW_TEST, OLD_TEST = exp3.NEW_TEST, exp3.OLD_TEST
 RESULTS = ROOT / "results"
-BERT_DIR = RESULTS / "exp3_banglabert"
-BERT_CSV_NAME = "results_banglabert_adapt.csv"
-BERT_MODEL_NAME = "banglabert-adapt"          # in the notebook's prediction file names
 MANIFEST = ROOT / "data" / "adapt_slices" / "manifest.csv"
 SCORES = RESULTS / "scores.csv"
 OUT_CSV_NAME, OUT_FIG_NAME = "exp3_summary.csv", "exp3_recovery.png"
@@ -59,8 +63,32 @@ LONG_COLUMNS = ["model", "condition", "seed", "k_per_category", "n_new", *SCORE_
 BERT_COLUMNS = ["run_id", "condition", "seed", "k_per_category", "n_new", "n_old", "steps", *SCORE_COLUMNS,
                 "train_loss_by_epoch", "train_seconds", "run_seconds", "epochs", "learning_rate", "max_length",
                 "batch_size", "slice_fingerprint", "train_sample_fingerprint", "gpu", "finished"]
-SERIES = [("tfidf-lr", "unweighted"), ("tfidf-lr", "era_weighted"), ("banglabert", "replay")]
+SCRATCH_COLUMNS = [*BERT_COLUMNS[:BERT_COLUMNS.index("train_loss_by_epoch") + 1], "val_macro_f1_by_epoch",
+                   *BERT_COLUMNS[BERT_COLUMNS.index("train_seconds"):]]
+MODELS = ["tfidf-lr", "banglabert", "scratch_transformer"]
+SERIES = [("tfidf-lr", "unweighted"), ("tfidf-lr", "era_weighted"), ("banglabert", "replay"),
+          ("scratch_transformer", "replay")]
 TOLERANCE = 1e-4
+
+
+@dataclass(frozen=True)
+class Notebook:
+    """Where a Colab notebook's Experiment 3 results are, and what they look like."""
+    model: str            # model name here and in results/scores.csv
+    label: str            # model name in messages
+    folder: Path          # default folder of the downloaded results
+    csv_name: str         # the notebook's results CSV
+    pred_prefix: str      # model name in the notebook's prediction file names
+    notebook: str
+    drive_folder: str     # the notebook's OUTPUT_DIR on Drive
+    columns: tuple        # the results CSV's columns
+
+
+BERT = Notebook("banglabert", "BanglaBERT", RESULTS / "exp3_banglabert", "results_banglabert_adapt.csv",
+                "banglabert-adapt", "banglabert_adapt.ipynb", "banglabert-adapt-output", tuple(BERT_COLUMNS))
+SCRATCH = Notebook("scratch_transformer", "From-scratch transformer", RESULTS / "exp3_scratch",
+                   "results_scratch_adapt.csv", "scratch-adapt", "scratch_adapt.ipynb", "scratch-adapt-output",
+                   tuple(SCRATCH_COLUMNS))
 
 
 def stop(message: str) -> None:
@@ -82,13 +110,14 @@ def read_tfidf() -> pd.DataFrame:
     return runs.assign(model="tfidf-lr")[LONG_COLUMNS]
 
 
-def read_banglabert(bert_dir: Path, tfidf: pd.DataFrame) -> pd.DataFrame:
-    path = bert_dir / BERT_CSV_NAME
+def read_notebook(nb: Notebook, folder: Path, tfidf: pd.DataFrame) -> pd.DataFrame:
+    """All of one notebook's runs, checked; every column of its CSV plus model."""
+    path = folder / nb.csv_name
     if not path.exists():
-        stop(f"{path} not found. Download the Drive folder banglabert-adapt-output into {bert_dir}.")
+        stop(f"{path} not found. Download the Drive folder {nb.drive_folder} into {folder}.")
     runs = pd.read_csv(path, encoding="utf-8-sig")
-    if list(runs.columns) != BERT_COLUMNS:
-        stop(f"{path.name} does not have the columns of notebooks/banglabert_adapt.ipynb")
+    if list(runs.columns) != list(nb.columns):
+        stop(f"{path.name} does not have the columns of notebooks/{nb.notebook}")
     plan = [(0, None)] + [(k, s) for k, seeds in exp3.SCHEDULE for s in seeds]
     missing = sorted({run_id(k, s) for k, s in plan} - set(runs["run_id"]))
     if missing or runs["run_id"].duplicated().any():
@@ -105,31 +134,31 @@ def read_banglabert(bert_dir: Path, tfidf: pd.DataFrame) -> pd.DataFrame:
     both = trained.merge(tf[["seed", "k_per_category", "n_new"]], on=["seed", "k_per_category"],
                          suffixes=("", "_tfidf"), how="left")
     if (both["n_new"] != both["n_new_tfidf"]).any():
-        stop("BanglaBERT and TF-IDF runs differ in n_new for the same seed and k")
+        stop(f"{nb.label} and TF-IDF runs differ in n_new for the same seed and k")
     if MANIFEST.exists():
         manifest = pd.read_csv(MANIFEST, encoding="utf-8-sig")
         both = trained.merge(manifest, on=["seed", "k_per_category"], how="left")
         if (both["slice_fingerprint"] != both["fingerprint"]).any():
-            stop(f"a BanglaBERT run's slice_fingerprint differs from {MANIFEST.relative_to(ROOT)}")
-        print(f"BanglaBERT trained on the same slices as TF-IDF (fingerprints match {MANIFEST.name})")
+            stop(f"a {nb.label} run's slice_fingerprint differs from {MANIFEST.relative_to(ROOT)}")
+        print(f"{nb.label} trained on the same slices as TF-IDF (fingerprints match {MANIFEST.name})")
     else:
         print(f"Note: {MANIFEST.relative_to(ROOT)} not found (run scripts/15_make_adapt_slices.py); "
-              "only n_new was compared with TF-IDF")
+              f"only n_new was compared with TF-IDF for {nb.label}")
 
-    rescore(runs, bert_dir / "predictions")
-    check_size_zero(runs)
-    return runs.assign(model="banglabert")[LONG_COLUMNS]
+    rescore(nb, runs, folder / "predictions")
+    check_size_zero(nb, runs)
+    return runs.assign(model=nb.model)
 
 
-def rescore(runs: pd.DataFrame, pred_dir: Path) -> None:
+def rescore(nb: Notebook, runs: pd.DataFrame, pred_dir: Path) -> None:
     if not pred_dir.exists():
-        print(f"Note: {pred_dir} not found; the notebook's scores are used as they are")
+        print(f"Note: {pred_dir} not found; the notebook's {nb.label} scores are used as they are")
         return
     tests = {name: exp3.baseline.read_split(name)["headline"].to_numpy() for name in (NEW_TEST, OLD_TEST)}
     worst = 0.0
     for r in runs.itertuples():
         for name in (NEW_TEST, OLD_TEST):
-            path = pred_dir / f"{BERT_MODEL_NAME}__{r.run_id}__{name}.csv"
+            path = pred_dir / f"{nb.pred_prefix}__{r.run_id}__{name}.csv"
             if not path.exists():
                 stop(f"{path} is missing")
             p = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
@@ -141,29 +170,43 @@ def rescore(runs: pd.DataFrame, pred_dir: Path) -> None:
                 stop(f"{path.name}: scored here {f1:.4f} / {acc:.4f}, the CSV says "
                      f"{getattr(r, f'macro_f1_{name}'):.4f} / {getattr(r, f'accuracy_{name}'):.4f}")
             worst = max(worst, diff)
-    print(f"All {2 * len(runs)} BanglaBERT prediction files scored again: largest difference from the CSV {worst:.4f}")
+    print(f"All {2 * len(runs)} {nb.label} prediction files scored again: largest difference from the CSV {worst:.4f}")
 
 
-def check_size_zero(runs: pd.DataFrame) -> None:
+def check_size_zero(nb: Notebook, runs: pd.DataFrame) -> None:
     if not SCORES.exists():
         return
     scores = pd.read_csv(SCORES, encoding="utf-8-sig")
     base = runs[runs["k_per_category"] == 0].iloc[0]
     for name in (NEW_TEST, OLD_TEST):
-        earlier = scores[(scores["model"] == "banglabert") & (scores["train_set"] == "train")
+        earlier = scores[(scores["model"] == nb.model) & (scores["train_set"] == "train")
                          & (scores["test_set"] == name)]
         if earlier.empty:
             continue
         before, now = float(earlier["macro_f1"].iloc[-1]), float(base[f"macro_f1_{name}"])
         flag = "" if abs(before - now) <= 0.002 else "  <- WARNING: more than 0.002 apart"
-        print(f"BanglaBERT size 0 on {name}: {now:.4f} here, {before:.4f} in {SCORES.name}{flag}")
+        print(f"{nb.label} size 0 on {name}: {now:.4f} here, {before:.4f} in {SCORES.name}{flag}")
+
+
+def check_same_train_samples(bert: pd.DataFrame, scratch: pd.DataFrame) -> None:
+    """Both notebooks draw the train.csv half of a run with the slice's seed: the samples must be identical."""
+    keys = ["run_id", "n_old", "train_sample_fingerprint"]
+    both = bert.loc[bert["k_per_category"] > 0, keys].merge(
+        scratch.loc[scratch["k_per_category"] > 0, keys], on="run_id", suffixes=("_bert", "_scratch"))
+    differ = both[(both["n_old_bert"] != both["n_old_scratch"])
+                  | (both["train_sample_fingerprint_bert"] != both["train_sample_fingerprint_scratch"])]
+    n_runs = sum(len(seeds) for _, seeds in exp3.SCHEDULE)
+    if len(both) != n_runs or not differ.empty:
+        stop(f"{BERT.label} and the {SCRATCH.label.lower()} did not train on the same train.csv samples: "
+             f"{differ['run_id'].tolist() or 'runs missing'}")
+    print(f"{BERT.label} and the {SCRATCH.label.lower()} drew the same train.csv sample in all {len(both)} runs")
 
 
 # ---------- summary ----------
 
 def summarize(runs: pd.DataFrame) -> pd.DataFrame:
     rows = []
-    for model in ("tfidf-lr", "banglabert"):
+    for model in MODELS:
         m = runs[runs["model"] == model]
         base = m[m["k_per_category"] == 0].iloc[0]
         f1_new0, f1_old0 = base[f"macro_f1_{NEW_TEST}"], base[f"macro_f1_{OLD_TEST}"]
@@ -209,15 +252,16 @@ def plot(summary: pd.DataFrame, out_fig: Path) -> None:
     INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
     STYLE = {("tfidf-lr", "unweighted"): ("#257de0", "o", 6, "TF-IDF, unweighted"),   # color, marker, size, label
              ("tfidf-lr", "era_weighted"): ("#f47230", "s", 6, "TF-IDF, era-weighted (50%)"),
-             ("banglabert", "replay"): ("#00b894", "D", 5.5, "BanglaBERT, slice + same-size train sample")}
-    NAMES = {"tfidf-lr": "TF-IDF", "banglabert": "BanglaBERT"}
+             ("banglabert", "replay"): ("#00b894", "D", 5.5, "BanglaBERT, slice + train sample"),
+             ("scratch_transformer", "replay"): ("#f2a600", "^", 7, "From-scratch transformer, slice + train sample")}
+    NAMES = {"tfidf-lr": "TF-IDF", "banglabert": "BanglaBERT", "scratch_transformer": "From-scratch"}
     ZERO_X = 40   # where size 0 sits on the log axis
     X_MAX = 9248 * 2.2
     sizes = sorted(summary.loc[summary["k_per_category"] > 0, "n_new"].unique())
 
-    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.6), dpi=200)
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.8), dpi=200)
     # Left: macro-F1 on test_2024_2026. Right: change in macro-F1 on test_2016_2017 from the model's own
-    # size 0, since the two models start about 0.06 apart there and the changes are about 0.01.
+    # size 0, since the models start up to about 0.06 apart there and the changes are about 0.01.
     panels = [(NEW_TEST, False, "Tested on test_2024_2026", "Macro-F1"),
               (OLD_TEST, True, "Forgetting check: test_2016_2017", "Change in macro-F1 from size 0")]
     for ax, (test, as_change, title, ylabel) in zip(axes, panels):
@@ -238,17 +282,24 @@ def plot(summary: pd.DataFrame, out_fig: Path) -> None:
         if as_change:
             ax.axhline(0, color=INK2, lw=1, zorder=1)
         else:   # each model's own 2016-17 level: the drop to recover
-            for model in ("tfidf-lr", "banglabert"):
-                base = summary[(summary["model"] == model) & (summary["condition"] == "none")].iloc[0]
-                y_old = base[f"macro_f1_{OLD_TEST}_mean"]
+            levels = {model: summary[(summary["model"] == model) & (summary["condition"] == "none")]
+                      .iloc[0][f"macro_f1_{OLD_TEST}_mean"] for model in MODELS}
+            for model, y_old in levels.items():
                 ax.axhline(y_old, color=INK2, lw=1, ls=(0, (1, 2)), zorder=1)
-                ax.text(ZERO_X / 1.25, y_old, f"{NAMES[model]} 2016-17 level {y_old:.3f}", color=INK2,
-                        fontsize=7.5, va="bottom", ha="left")
         ax.set_xscale("log")
         ax.set_xlim(ZERO_X / 1.3, X_MAX)
         lo_y, hi_y = ax.get_ylim()
+        if not as_change:
+            # Short labels at the far left, where every line is still near its size-0 value, well below the
+            # 2016-17 levels. A label sits on its line, or under it when the next level up is too close for both.
+            label_height = 0.045 * (hi_y - lo_y)
+            ordered = sorted(levels.items(), key=lambda item: item[1])
+            for i, (model, y_old) in enumerate(ordered):
+                below = i + 1 < len(ordered) and ordered[i + 1][1] - y_old < label_height
+                ax.text(ZERO_X / 1.25, y_old, f"{NAMES[model]} {y_old:.3f}", color=INK2,
+                        fontsize=7.5, va="top" if below else "bottom", ha="left")
         for (x_end, y_end), y_label in zip(ends, spread([y for _, y in ends], 0.05 * (hi_y - lo_y))):
-            ax.annotate(f"{y_end:+.3f}".replace("-", "\u2212") if as_change else f"{y_end:.3f}", (x_end, y_end),
+            ax.annotate(f"{y_end:+.3f}".replace("-", "−") if as_change else f"{y_end:.3f}", (x_end, y_end),
                         xytext=(x_end * 1.12, y_label), textcoords="data", color=INK, fontsize=8, va="center")
         ax.set_ylim(lo_y, hi_y)
         ax.set_xticks([ZERO_X, *sizes])
@@ -262,18 +313,20 @@ def plot(summary: pd.DataFrame, out_fig: Path) -> None:
         for side in ("top", "right", "left"):
             ax.spines[side].set_visible(False)
         ax.spines["bottom"].set_color(AXIS)
-        ax.set_title(title, fontsize=10, color=INK, loc="left")
+        ax.set_title(title, fontsize=10, color=INK, loc="left", pad=10)
         ax.set_xlabel("New 2024-26 headlines added (balanced, log scale)", fontsize=8.5, color=INK2)
         ax.set_ylabel(ylabel, fontsize=8.5, color=INK2)
 
     handles = [Line2D([], [], color=c, marker=m, ms=ms, mec="white", mew=1.5, lw=2, label=label)
                for c, m, ms, label in STYLE.values()]
-    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.005, 0.955), ncol=3, frameon=False,
-               fontsize=8, labelcolor=INK, handlelength=2.2)
-    fig.suptitle("Macro-F1 after adding new headlines from the adapt pool: TF-IDF and BanglaBERT", fontsize=11,
-                 color=INK, x=0.01, ha="left")
-    fig.text(0.01, 0.008, "Same slices for both models. 104 to 496 headlines: mean of 3 seeds, band from min to max; "
-             "1k and up: 1 seed. Size 0 is each model trained on train.csv only.\n"
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.005, 0.955), ncol=4, frameon=False,
+               fontsize=8, labelcolor=INK, handlelength=2.2, columnspacing=1.6)
+    fig.suptitle("Macro-F1 after adding new headlines from the adapt pool: TF-IDF, BanglaBERT and a from-scratch "
+                 "transformer", fontsize=11, color=INK, x=0.01, ha="left")
+    fig.text(0.01, 0.008, "Same slices for all three models; BanglaBERT and the from-scratch transformer also share "
+             "each run's same-size train.csv sample. 104 to 496 headlines: mean of 3 seeds, band from min to max; "
+             "1k and up: 1 seed.\nSize 0 is each model trained on train.csv only. Dotted lines, left: each model's "
+             "size-0 macro-F1 on test_2016_2017, the level before the drop. "
              "Pool and test_2024_2026 cover the same months (2024-01 to 2026-11).", fontsize=7, color=INK2,
              linespacing=1.4)
     fig.tight_layout(rect=(0, 0.05, 1, 0.97))
@@ -283,15 +336,22 @@ def plot(summary: pd.DataFrame, out_fig: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Experiment 3: TF-IDF and BanglaBERT summary table and figure.")
-    parser.add_argument("--banglabert-dir", type=Path, default=BERT_DIR,
-                        help=f"folder with {BERT_CSV_NAME} and predictions/ (default {BERT_DIR.relative_to(ROOT)})")
+    parser = argparse.ArgumentParser(
+        description="Experiment 3: TF-IDF, BanglaBERT and from-scratch transformer summary table and figure.")
+    parser.add_argument("--banglabert-dir", type=Path, default=BERT.folder,
+                        help=f"folder with {BERT.csv_name} and predictions/ (default {BERT.folder.relative_to(ROOT)})")
+    parser.add_argument("--scratch-dir", type=Path, default=SCRATCH.folder,
+                        help=f"folder with {SCRATCH.csv_name} and predictions/ "
+                             f"(default {SCRATCH.folder.relative_to(ROOT)})")
     parser.add_argument("--out-dir", type=Path, default=RESULTS,
                         help="write the CSV here and the figure in its figures/ (default results/)")
     args = parser.parse_args()
 
     tfidf = read_tfidf()
-    runs = pd.concat([tfidf, read_banglabert(args.banglabert_dir, tfidf)], ignore_index=True)
+    bert = read_notebook(BERT, args.banglabert_dir, tfidf)
+    scratch = read_notebook(SCRATCH, args.scratch_dir, tfidf)
+    check_same_train_samples(bert, scratch)
+    runs = pd.concat([tfidf, bert[LONG_COLUMNS], scratch[LONG_COLUMNS]], ignore_index=True)
     summary = summarize(runs)
     out_csv, out_fig = args.out_dir / OUT_CSV_NAME, args.out_dir / "figures" / OUT_FIG_NAME
     out_csv.parent.mkdir(parents=True, exist_ok=True)
@@ -306,7 +366,9 @@ def main() -> None:
             f"{r.model} {NEW_TEST} {getattr(r, f'macro_f1_{NEW_TEST}_mean'):.4f}, "
             f"{OLD_TEST} {getattr(r, f'macro_f1_{OLD_TEST}_mean'):.4f}"
             for r in summary[summary["condition"] == "none"].itertuples()))
-        print(view.round(4).to_string())
+        for values in view.columns.get_level_values(0).unique():
+            print(f"\n{values}")
+            print(view[values].loc[:, SERIES].round(4).to_string())
     print(f"\nSaved {out_csv} and {out_fig}")
 
 
