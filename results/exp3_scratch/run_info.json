@@ -1,0 +1,40 @@
+{
+  "settings": {
+    "condition": "replay",
+    "val_set": "val",
+    "max_length": 64,
+    "learning_rate": 0.0005,
+    "adam_betas": [
+      0.9,
+      0.999
+    ],
+    "adam_eps": 1e-08,
+    "weight_decay": 0.01,
+    "warmup_fraction": 0.1,
+    "batch_size": 64,
+    "max_epochs": 3,
+    "early_stopping_patience": 3,
+    "max_grad_norm": 1.0,
+    "fp16": true,
+    "eval_batch_size": 256,
+    "init_model_sha256": "1c9406c8d6b153415bd5fdc340a90cb9b2f73722f0d96674ebb26b576f3bae59",
+    "tokenizer_sha256": "01a9abc361f10a83aae0abd3824d104ac7b05fcf610502b278d5e2f64bfb119e"
+  },
+  "model_dir": "/content/drive/MyDrive/scratch-transformer-output/scratch_transformer_best",
+  "labels": [
+    "Economy",
+    "Education",
+    "Entertainment",
+    "International",
+    "National",
+    "Politics",
+    "Science&Technology",
+    "Sports"
+  ],
+  "gpu": "Tesla T4",
+  "torch": "2.14.1+cu130",
+  "sentencepiece": "0.2.3",
+  "code_sha256": "3fdeb4346c1e1212eb76b3b6189a33f47d7abe945b203ff145e807d096897f59",
+  "train_fingerprint": "96a0058289ec10b1",
+  "val_fingerprint": "c7da3301c8a1c806"
+}
