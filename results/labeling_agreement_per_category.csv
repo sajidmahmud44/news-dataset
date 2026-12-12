@@ -1,0 +1,9 @@
+﻿source,n,labeler1_vs_source,labeler2_vs_source,labeler1_vs_labeler2
+Economy,50,0.68,0.58,0.66
+Education,50,0.82,0.82,0.86
+Entertainment,50,0.84,0.84,0.8
+International,50,0.9,0.88,0.96
+National,50,0.62,0.72,0.8
+Politics,50,0.88,0.74,0.8
+Science&Technology,50,0.76,0.84,0.84
+Sports,50,0.82,0.88,0.94

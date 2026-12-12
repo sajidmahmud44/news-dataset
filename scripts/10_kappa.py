@@ -6,7 +6,10 @@ labeler 1 vs labeler 2, labeler 1 vs source and labeler 2 vs source:
   n, observed agreement, Cohen's kappa with a 95% percentile bootstrap CI
   (1,000 resamples of the headlines, seed 42)
 plus agreement per source category and the most frequent disagreements between
-the labelers. The three summary rows are saved to results/labeling_agreement.csv.
+the labelers. Saved to results/:
+  labeling_agreement.csv               the three summary rows
+  labeling_agreement_per_category.csv  agreement within each source category
+  labeling_disagreements.csv           labeler 1 / labeler 2 category pairs they split on, by count
 
 A label may be the category name (case, spaces and "and" for "&" do not matter),
 its number 1-8 from instructions.txt, or its Bangla name. Blank or unrecognized
@@ -32,6 +35,8 @@ from sklearn.metrics import cohen_kappa_score
 ROOT = Path(__file__).resolve().parents[1]
 LABEL_DIR = ROOT / "data" / "labeling"
 OUT = ROOT / "results" / "labeling_agreement.csv"
+OUT_PER_CATEGORY = ROOT / "results" / "labeling_agreement_per_category.csv"
+OUT_DISAGREE = ROOT / "results" / "labeling_disagreements.csv"
 N_BOOT = 1000
 SEED = 42
 
@@ -150,13 +155,19 @@ def main() -> None:
     }).round(3)
     print("\nAgreement by source category (headlines both labelers labeled):")
     print(per_cat.to_string())
+    per_cat.reset_index().to_csv(OUT_PER_CATEGORY, index=False, encoding="utf-8-sig")
+    print(f"Saved {OUT_PER_CATEGORY}")
 
     disagree = frame[frame.l1 != frame.l2]
     if len(disagree):
-        pairs = disagree.apply(lambda r: " / ".join(sorted([r.l1, r.l2])), axis=1).value_counts().head(8)
+        pairs = disagree.apply(lambda r: " / ".join(sorted([r.l1, r.l2])), axis=1).value_counts()
         print(f"\nMost frequent labeler disagreements ({len(disagree)} headlines):")
-        for pair, count in pairs.items():
+        for pair, count in pairs.head(8).items():
             print(f"  {count:>4}  {pair}")
+        split = pairs.index.str.split(" / ")
+        pd.DataFrame({"category_a": split.str[0], "category_b": split.str[1], "headlines": pairs.to_numpy()}) \
+            .to_csv(OUT_DISAGREE, index=False, encoding="utf-8-sig")
+        print(f"Saved {OUT_DISAGREE}")
 
 
 if __name__ == "__main__":
