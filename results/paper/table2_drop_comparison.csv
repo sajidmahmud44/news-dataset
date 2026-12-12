@@ -1,0 +1,13 @@
+﻿model_a,model_b,test_set,drop_a,drop_b,diff_a_minus_b,diff_ci_low,diff_ci_high,share_resamples_diff_le_0
+TF-IDF+LR,BanglaBERT,2018,0.0593,0.032,0.0273,0.0108,0.0434,0.002
+TF-IDF+LR,BanglaBERT,2019,0.099,0.0527,0.0463,0.0312,0.062,0.0
+TF-IDF+LR,BanglaBERT,2020,0.0978,0.0535,0.0443,0.0292,0.0603,0.0
+TF-IDF+LR,BanglaBERT,2024-26,0.1503,0.1244,0.0259,0.0109,0.0413,0.001
+TF-IDF+LR,Scratch transformer,2018,0.0593,0.0658,-0.0065,-0.0216,0.0081,0.798
+TF-IDF+LR,Scratch transformer,2019,0.099,0.0891,0.0099,-0.0058,0.0268,0.119
+TF-IDF+LR,Scratch transformer,2020,0.0978,0.0896,0.0083,-0.0068,0.0256,0.163
+TF-IDF+LR,Scratch transformer,2024-26,0.1503,0.1539,-0.0036,-0.0183,0.0112,0.699
+Scratch transformer,BanglaBERT,2018,0.0658,0.032,0.0338,0.018,0.0496,0.0
+Scratch transformer,BanglaBERT,2019,0.0891,0.0527,0.0364,0.0203,0.0529,0.0
+Scratch transformer,BanglaBERT,2020,0.0896,0.0535,0.0361,0.0196,0.0523,0.0
+Scratch transformer,BanglaBERT,2024-26,0.1539,0.1244,0.0295,0.0138,0.0461,0.001

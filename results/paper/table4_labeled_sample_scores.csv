@@ -1,0 +1,10 @@
+﻿model,gold,subset,n,accuracy,accuracy_ci_low,accuracy_ci_high,macro_f1,macro_f1_ci_low,macro_f1_ci_high
+TF-IDF+LR,source label,all 400,400,0.65,0.6,0.6951,0.6554,0.6027,0.6985
+TF-IDF+LR,annotator consensus,both annotators agree,333,0.7027,0.6517,0.7598,0.7089,0.6575,0.7583
+TF-IDF+LR,source label,both annotators agree,333,0.6817,0.6366,0.7327,0.6851,0.6362,0.7312
+Scratch transformer,source label,all 400,400,0.66,0.6125,0.7051,0.6613,0.611,0.7008
+Scratch transformer,annotator consensus,both annotators agree,333,0.6937,0.6426,0.7447,0.6911,0.6376,0.7413
+Scratch transformer,source label,both annotators agree,333,0.6727,0.6246,0.7238,0.6718,0.6248,0.719
+BanglaBERT,source label,all 400,400,0.7425,0.7025,0.785,0.7405,0.6989,0.7805
+BanglaBERT,annotator consensus,both annotators agree,333,0.7718,0.7267,0.8168,0.7706,0.7247,0.8134
+BanglaBERT,source label,both annotators agree,333,0.7658,0.7236,0.8108,0.7599,0.7139,0.8046

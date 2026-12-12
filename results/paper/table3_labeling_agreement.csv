@@ -1,0 +1,4 @@
+﻿comparison,n,agreement,kappa,kappa_ci_low,kappa_ci_high
+Annotator 1 vs. annotator 2,400,0.8325,0.8077,0.764,0.8476
+Annotator 1 vs. source label,400,0.79,0.76,0.7107,0.8052
+Annotator 2 vs. source label,400,0.7875,0.7571,0.708,0.802
